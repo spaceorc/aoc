@@ -351,3 +351,8 @@ MigrationBackup/
 
 .idea/
 .DS_Store
+
+# AoC inputs must not be published
+input.txt
+input.prog
+aoc/aoc2023/day*.txt
