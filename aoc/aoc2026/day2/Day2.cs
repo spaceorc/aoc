@@ -155,19 +155,9 @@ public class Day2(string input)
 
     private int[] Prog() => input.Select(c => "roygbv".IndexOf(c)).ToArray();
 
-    private static int Calculate(IEnumerable<int> prog)
-    {
-        var pos = 0;
-        var res = 0;
-        foreach (var n in prog)
-        {
-            var dist = (n - pos).Mod(6);
-            if (dist == 0)
-                dist = 6;
-            pos = (pos + dist).Mod(6);
-            res += dist;
-        }
-
-        return res;
-    }
+    private static int Calculate(IEnumerable<int> prog) =>
+        prog
+            .Prepend(0)
+            .SlidingWindow(2)
+            .Sum(v => (v[1] - v[0] - 1).Mod(6) + 1);
 }
