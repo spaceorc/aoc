@@ -149,7 +149,7 @@ public class Day3(Map<char> map)
         Part2().Out("Part 2: ");
     }
 
-    bool IsSquare(V topLeft, V topRight)
+    private bool IsSquare(V topLeft, V topRight)
     {
         var shift = topRight - topLeft;
         var bottomLeft = topLeft + shift.RotateCW();
