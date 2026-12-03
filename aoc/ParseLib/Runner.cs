@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.RegularExpressions;
 using BindingFlags = System.Reflection.BindingFlags;
 
 namespace aoc.ParseLib;
@@ -19,13 +20,23 @@ public static class Runner
         var dir = FileHelper.PatchDirectoryName(typeof(T).Namespace!.Replace(".", "/"));
         var fullFileNames = !string.IsNullOrEmpty(fileName)
             ? [Path.Combine(dir, fileName)]
-            : Directory.GetFiles(dir, "*.txt");
+            : Directory.GetFiles(dir, "*.txt").OrderBy(FileOrder).ToArray();
         Console.WriteLine($"\n=== {typeof(T).FullName} ===");
         foreach (var name in fullFileNames)
         {
             Console.WriteLine($"\n{name}:");
             Run<T>(File.ReadAllLines(name));
         }
+    }
+
+    // Samples first, then other files, input.txt last.
+    // Numbers in names compare numerically: sample2 < sample10.
+    private static (int group, string key) FileOrder(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var group = name.StartsWith("sample") ? 0 : name == "input" ? 2 : 1;
+        var key = Regex.Replace(name, @"\d+", m => m.Value.PadLeft(10, '0'));
+        return (group, key);
     }
 
     public static void RunString(string source, Delegate solve)
