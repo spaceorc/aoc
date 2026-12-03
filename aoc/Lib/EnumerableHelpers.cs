@@ -202,6 +202,11 @@ public static class EnumerableHelpers
             yield return i;
     }
 
+    public static IEnumerable<T[]> CartesianProduct<T>(this IEnumerable<T> source, IEnumerable<T> other)
+    {
+        return new[] { source, other }.CartesianProduct();
+    }
+
     public static IEnumerable<T[]> CartesianProduct<T>(this IEnumerable<IEnumerable<T>> source)
     {
         var list = source as IReadOnlyList<IReadOnlyList<T>>
