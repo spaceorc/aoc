@@ -207,6 +207,19 @@ public static class EnumerableHelpers
         return new[] { source, other }.CartesianProduct();
     }
 
+    // Same order as the array version: the first sequence changes fastest.
+    public static IEnumerable<TResult> CartesianProduct<TA, TB, TResult>(
+        this IEnumerable<TA> source,
+        IEnumerable<TB> other,
+        Func<TA, TB, TResult> selector
+    )
+    {
+        var sourceList = source as IReadOnlyList<TA> ?? source.ToArray();
+        foreach (var b in other)
+        foreach (var a in sourceList)
+            yield return selector(a, b);
+    }
+
     public static IEnumerable<T[]> CartesianProduct<T>(this IEnumerable<IEnumerable<T>> source)
     {
         var list = source as IReadOnlyList<IReadOnlyList<T>>

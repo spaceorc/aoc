@@ -159,13 +159,13 @@ public class Day3(Map<char> map)
 
     private long Part1() =>
         corners
-            .CartesianProduct(corners)
-            .Where(c => c[0].X < c[1].X && c[0].Y == c[1].Y)
-            .Count(c => IsSquare(c[0], c[1]));
+            .CartesianProduct(corners, (topLeft, topRight) => (topLeft, topRight))
+            .Where(c => c.topLeft.X < c.topRight.X && c.topLeft.Y == c.topRight.Y)
+            .Count(c => IsSquare(c.topLeft, c.topRight));
 
     private long Part2() =>
         corners
-            .CartesianProduct(corners)
-            .Where(c => c[0].X < c[1].X && c[0].Y <= c[1].Y)
-            .Count(c => IsSquare(c[0], c[1]));
+            .CartesianProduct(corners, (topLeft, topRight) => (topLeft, topRight))
+            .Where(c => c.topLeft.X < c.topRight.X && c.topLeft.Y <= c.topRight.Y)
+            .Count(c => IsSquare(c.topLeft, c.topRight));
 }
