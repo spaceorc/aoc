@@ -108,8 +108,30 @@ public record V(long X, long Y)
     public V Mod(V other) => new(X.Mod(other.X), Y.Mod(other.Y));
     public V Sign() => new(Math.Sign(X), Math.Sign(Y));
 
+    public V Flip() => new(-X, -Y);
+    public V Flip(long count) => (count % 2) switch
+    {
+        0 => this,
+        1 => Flip(),
+    };
+    
     public V RotateCW() => new(-Y, X);
+    public V RotateCW(long count) => (count % 4) switch
+    {
+        0 => this,
+        1 => RotateCW(),
+        2 => Flip(),
+        3 => RotateCCW(),
+    };
+    
     public V RotateCCW() => new(Y, -X);
+    public V RotateCCW(long count) => (count % 4) switch
+    {
+        0 => this,
+        1 => RotateCCW(),
+        2 => Flip(),
+        3 => RotateCW(),
+    };
 
     public VRat ToRational() => new(X, Y);
 }
