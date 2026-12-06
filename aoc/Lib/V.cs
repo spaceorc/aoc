@@ -108,11 +108,20 @@ public record V(long X, long Y)
     public V Mod(V other) => new(X.Mod(other.X), Y.Mod(other.Y));
     public V Sign() => new(Math.Sign(X), Math.Sign(Y));
 
-    public V Flip() => new(-X, -Y);
-    public V Flip(long count) => (count % 2) switch
+    // Mirror left-right: X changes sign.
+    public V FlipH() => new(-X, Y);
+    public V FlipH(long count) => (count % 2) switch
     {
         0 => this,
-        1 => Flip(),
+        1 => FlipH(),
+    };
+
+    // Mirror up-down: Y changes sign.
+    public V FlipV() => new(X, -Y);
+    public V FlipV(long count) => (count % 2) switch
+    {
+        0 => this,
+        1 => FlipV(),
     };
     
     public V RotateCW() => new(-Y, X);
@@ -120,7 +129,7 @@ public record V(long X, long Y)
     {
         0 => this,
         1 => RotateCW(),
-        2 => Flip(),
+        2 => new(-X, -Y),
         3 => RotateCCW(),
     };
     
@@ -129,7 +138,7 @@ public record V(long X, long Y)
     {
         0 => this,
         1 => RotateCCW(),
-        2 => Flip(),
+        2 => new(-X, -Y),
         3 => RotateCW(),
     };
 

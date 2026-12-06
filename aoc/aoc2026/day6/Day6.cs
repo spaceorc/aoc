@@ -152,13 +152,11 @@ public class Day6([Atom("-,")] (int source, int[] targets)[] input)
     {
         var graph = input.ToDictionary(x => x.source, x => x.targets.ToList());
         foreach (var (source, targets) in input)
+        foreach (var target in targets)
         {
-            foreach (var target in targets)
-            {
-                if (!graph.ContainsKey(target))
-                    graph[target] = [];
-                graph[target].Add(source);
-            }
+            if (!graph.ContainsKey(target))
+                graph[target] = [];
+            graph[target].Add(source);
         }
 
         var coords0 = Search
@@ -184,24 +182,17 @@ public class Day6([Atom("-,")] (int source, int[] targets)[] input)
         var dv12 = anchors[2] - anchors[1];
         var dv13 = anchors[3] - anchors[1];
 
-        int flip = int.MaxValue;
-        int rotations = int.MaxValue;
-        for (var f = 0; f <= 1; f++)
-        for (var r = 0; r <= 3; r++)
-        {
-            var ddv12 = (coords[2] - coords[1]).RotateCW(r).Flip(f);
-            var ddv13 = (coords[3] - coords[1]).RotateCW(r).Flip(f);
-            if (ddv12 == dv12 && ddv13 == dv13)
-            {
-                flip = f;
-                rotations = r;
-                break;
-            }
-        }
+        var (flip, rotations) = (
+            from f in Enumerable.Range(0, 2)
+            from r in Enumerable.Range(0, 4)
+            where (coords[2] - coords[1]).RotateCW(r).FlipH(f) == dv12
+               && (coords[3] - coords[1]).RotateCW(r).FlipH(f) == dv13
+            select (f, r)
+        ).First();
 
-        var shift = anchors[1] - coords[1].RotateCW(rotations).Flip(flip);
+        var shift = anchors[1] - coords[1].RotateCW(rotations).FlipH(flip);
 
-        var targetCoord = coords[targetLight].RotateCW(rotations).Flip(flip) + shift;
+        var targetCoord = coords[targetLight].RotateCW(rotations).FlipH(flip) + shift;
         return $"{targetCoord.X},{targetCoord.Y}";
     }
 }
