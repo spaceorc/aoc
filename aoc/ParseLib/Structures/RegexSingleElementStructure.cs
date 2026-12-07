@@ -5,6 +5,8 @@ namespace aoc.ParseLib.Structures;
 
 public record RegexSingleElementStructure(Type Type, Regex Regex, TypeStructure Element) : TypeStructure(Type)
 {
+    public override bool Matches(string source) => Regex.IsMatch(source);
+
     public override object CreateObject(string source)
     {
         var match = Regex.Match(source);

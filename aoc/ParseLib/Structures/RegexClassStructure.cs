@@ -7,6 +7,8 @@ namespace aoc.ParseLib.Structures;
 
 public record RegexClassStructure(Type Type, Regex Regex, params (string Group, TypeStructure Structure)[] Parameters) : TypeStructure(Type)
 {
+    public override bool Matches(string source) => Regex.IsMatch(source);
+
     public override object CreateObject(string source)
     {
         var match = Regex.Match(source);

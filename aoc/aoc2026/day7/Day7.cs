@@ -100,53 +100,41 @@ namespace aoc.aoc2026.day7;
 //   Part 1: 10185,13797
 //   Part 2: — (в примере нет места X, ответа для примера не дано)
 
-public class Day7([Atom(" ,")] string[][] input)
+public class Day7(Day7.Location[] locations)
 {
-    private abstract record Location(string Name);
+    public abstract record Location(string Name);
 
-    // X is at x,y
-    private record At(string Name, V Pos) : Location(Name)
+    [Template("{Name} is at {Pos}")]
+    public record At(string Name, V Pos) : Location(Name)
     {
         public override string ToString() => $"{Name} is at {Pos.X},{Pos.Y}";
     }
 
-    // Y is dx,dy from X
-    private record Offset(string Name, V Delta, string From) : Location(Name)
+    [Template("{Name} is {Delta} from {From}")]
+    public record Offset(string Name, V Delta, string From) : Location(Name)
     {
         public override string ToString() => $"{Name} is {Signed(Delta.X)},{Signed(Delta.Y)} from {From}";
 
         private static string Signed(Rational r) => r.Sign < 0 ? r.ToString() : $"+{r}";
     }
 
-    // Z is between X and Y
-    private record Between(string Name, string A, string B) : Location(Name)
+    [Template("{Name} is between {A} and {B}")]
+    public record Between(string Name, string A, string B) : Location(Name)
     {
         public override string ToString() => $"{Name} is between {A} and {B}";
     }
-
-    private static Location Parse(string[] line) => line switch
-    {
-        [var name, "is", "at", var x, var y] => new At(name, new(long.Parse(x), long.Parse(y))),
-        [var name, "is", "between", var a, "and", var b] => new Between(name, a, b),
-        [var name, "is", var dx, var dy, "from", var from] => new Offset(name, new(long.Parse(dx), long.Parse(dy)), from),
-        _ => throw new FormatException(string.Join(" ", line)),
-    };
-
-    private readonly Location[] locations = [.. input.Select(Parse)];
 
     public void Solve()
     {
         Solve("SHOVEL").ToString(",").Out("Part 1: ");
         Solve("X").ToString(",").Out("Part 2: ");
     }
-    
+
     private V Solve(string target)
     {
         using var context = new Z3Context();
         using var scope = context.SetUp();
         using var solver = context.CreateSolver();
-
-        var vars = new Dictionary<string, RealExpr>();
 
         foreach (var at in locations.OfType<At>())
         {
@@ -170,14 +158,11 @@ public class Day7([Atom(" ,")] string[][] input)
             throw new Exception("no solution");
 
         var model = solver.GetModel();
-        return new V(model.GetRealValue(Var($"{target}.X")).ToLong(), model.GetRealValue(Var($"{target}.Y")).ToLong());
+        return new V(
+            model.GetRealValue(Var($"{target}.X")).ToLong(),
+            model.GetRealValue(Var($"{target}.Y")).ToLong()
+        );
 
-        RealExpr Var(string name)
-        {
-            if (vars.TryGetValue(name, out var res))
-                return res;
-            vars.Add(name, res = context.RealConst(name));
-            return res;
-        }
+        RealExpr Var(string name) => context.RealConst(name);
     }
 }
