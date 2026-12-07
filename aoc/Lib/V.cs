@@ -53,6 +53,7 @@ public record V(long X, long Y)
     public static long DProd(V a, V b) => a.X * b.X + a.Y * b.Y;
 
     public override string ToString() => $"{X} {Y}";
+    public string ToString(string separator) => $"{X}{separator}{Y}";
 
     public IEnumerable<V> Area4() => area4.Select(x => this + x);
     public IEnumerable<V> Area5() => area5.Select(x => this + x);

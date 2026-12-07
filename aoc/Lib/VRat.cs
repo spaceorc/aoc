@@ -31,4 +31,5 @@ public class VRat(Rational x, Rational y) : IEquatable<VRat>
     public static Rational DProd(VRat a, VRat b) => a.X * b.X + a.Y * b.Y;
 
     public override string ToString() => $"{X} {Y}";
+    public string ToString(string separator) => $"{X}{separator}{Y}";
 }
