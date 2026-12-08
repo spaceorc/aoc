@@ -22,7 +22,9 @@ public record MethodStructure(MethodBase Method, TypeStructure Parameters)
                 context.DeclareParentAttribute($"{i + 1}", attribute);
         }
 
-        var parametersStructure = TypeStructureParser.Parse(tupleType, methodInfo, context);
+        // For a constructor the structure attributes are on the class, not on the constructor itself.
+        ICustomAttributeProvider attributesProvider = methodInfo is ConstructorInfo ? methodInfo.DeclaringType! : methodInfo;
+        var parametersStructure = TypeStructureParser.Parse(tupleType, attributesProvider, context);
         context.Validate();
         return new MethodStructure(methodInfo, parametersStructure);
     }
