@@ -66,11 +66,17 @@ public class Map<T>
     public IEnumerable<V> All(T value) => All()
         .Where(v => EqualityComparer<T>.Default.Equals(this[v], value));
 
+    public IEnumerable<V> All(params IEnumerable<T> value) => All()
+        .Where(v => value.Contains(this[v], EqualityComparer<T>.Default));
+
     public V Single(T value) => All(value).Single();
 
     public IEnumerable<V> AllBut(T value) => All()
         .Where(v => !EqualityComparer<T>.Default.Equals(this[v], value));
 
+    public IEnumerable<V> AllBut(params IEnumerable<T> value) => All()
+        .Where(v => !value.Contains(this[v], EqualityComparer<T>.Default));
+    
     public IEnumerable<V> AllButBorder()
     {
         for (var y = 1; y < sizeY - 1; y++)
