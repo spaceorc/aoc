@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace aoc.Lib;
 
@@ -43,6 +44,51 @@ public static class Search
                 queue.Enqueue(next);
             }
         }
+    }
+
+    // Обход в глубину без рекурсии. Вершины выдаются в порядке входа (preorder);
+    // Distance — глубина в дереве обхода, Prev — откуда пришли. Старты обходятся по очереди.
+    public static IEnumerable<SearchPathItem<TState>> Dfs<TState>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<TState>> getNextStates,
+        long maxDistance = long.MaxValue
+    )
+        where TState : notnull
+    {
+        var used = new HashSet<TState>();
+        var stack = new Stack<(SearchPathItem<TState> Item, IEnumerator<TState> Next)>();
+        foreach (var start in startFrom)
+        {
+            if (!used.Add(start))
+                continue;
+
+            var startItem = new SearchPathItem<TState>(start, 0, null);
+            yield return startItem;
+            Push(startItem);
+
+            while (stack.TryPeek(out var top))
+            {
+                if (!top.Next.MoveNext())
+                {
+                    top.Next.Dispose();
+                    stack.Pop();
+                    continue;
+                }
+
+                var next = top.Next.Current;
+                if (!used.Add(next))
+                    continue;
+
+                var nextItem = new SearchPathItem<TState>(next, top.Item.Distance + 1, top.Item);
+                yield return nextItem;
+                Push(nextItem);
+            }
+        }
+
+        void Push(SearchPathItem<TState> item) => stack.Push((
+            item,
+            item.Distance >= maxDistance ? Enumerable.Empty<TState>().GetEnumerator() : getNextStates(item.State).GetEnumerator()
+        ));
     }
 
     public static IEnumerable<SearchPathItem<TState>> Dijkstra<TState>(

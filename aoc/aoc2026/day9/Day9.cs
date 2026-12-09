@@ -263,40 +263,6 @@ public class Day9(Map<char> map)
         { 'J', [V.up, V.left] },
     };
 
-    private static (V, V)? GetDirKey(HashSet<V> d)
-    {
-        var a = d.OrderBy(v => v.X).ThenBy(v => v.Y).ToArray();
-        if (a.Length == 0)
-            return (V.Zero, V.Zero);
-        if (a.Length == 2)
-            return (a[0], a[1]);
-
-        return null;
-    }
-
-    private static Dictionary<(V, V), char> byDirs = dirs
-        .ToDictionary(x => GetDirKey(x.Value)!.Value, x => x.Key);
-
-    private static char ByDirs(HashSet<V> ds)
-    {
-        var dirKey = GetDirKey(ds);
-        return dirKey is null
-            ? '.'
-            : dirKey == (V.Zero, V.Zero)
-                ? '#'
-                : byDirs[dirKey.Value];
-    }
-
-    private static long Cost(HashSet<V> ds, V pos) => Cost(ByDirs(ds), pos);
-
-    private static long Cost(char c, V pos)
-    {
-        // базовое время × (1 + строка + 1000 × столбец),
-        var bt = baseTime.GetValueOrDefault(c, 0);
-        var cost = bt * (1 + pos.Y + 1000 * pos.X);
-        return cost;
-    }
-
     public void Solve()
     {
         Part1().Out("Part 1: ");
@@ -305,331 +271,50 @@ public class Day9(Map<char> map)
 
     private long Part1()
     {
-        return 0;
-        var connections = map.AllBut('.', '#')
-            .ToDictionary(v => v, v => dirs[map[v]]);
-
-        foreach (var v in map.All('#'))
-            connections[v] = [];
-
-        foreach (var v in map.All('.'))
-            connections[v] = [.. V.area4.Where(d => map.Inside(v + d) && map[v + d] != '#')];
-
-        var undef = connections.Where(x => x.Value.Count > 2).Select(x => x.Key).ToHashSet();
+        var graph = BuildGraph();
         while (true)
         {
-            // Print();
-            // Console.WriteLine();
-            var fix = false;
-            foreach (var v in undef.ToArray())
-            {
-                var ds = connections[v].Where(d => connections[v + d].Count == 2 && connections[v + d].Contains(-d)).ToArray();
-                if (ds.Length == 2)
-                {
-                    connections[v] = [.. ds];
-                    undef.Remove(v);
-                    fix = true;
-                }
-                else
-                {
-                    ds = connections[v].Where(d => connections[v + d].Contains(-d)).ToArray();
-                    if (ds.Length < connections[v].Count)
-                    {
-                        connections[v] = [.. ds];
-                        fix = true;
-                    }
-                }
-            }
-            
-            if (!fix)
+            // Клетка, у которой ровно два соседа уже определены (степень 2), соединена именно с ними.
+            var removed = graph.Nodes
+                .Where(v => graph.Degree(v) > 2)
+                .Select(v => (v, confirmed: graph.Neighbours(v).Where(u => graph.Degree(u) == 2).ToArray()))
+                .Where(x => x.confirmed.Length == 2)
+                .SelectMany(x => graph.EdgesOf(x.v).Where(e => !x.confirmed.Contains(graph.Other(e, x.v))))
+                .ToHashSet();
+
+            if (removed.Count == 0)
                 break;
-        }
-        
-        Print();
 
-        return connections
-            .Where(x => x.Value.Count == 2)
-            .Select(x => Cost(x.Value, x.Key))
-            .Sum();
-
-        void Print()
-        {
-            foreach (var row in map.Rows())
-            {
-                Console.WriteLine(string.Join("", row.Select(v => ByDirs(connections[v]))));
-            }
+            graph = graph.Where(e => !removed.Contains(e));
+            if (graph.Nodes.Any(v => graph.Degree(v) < 2))
+                throw new Exception("Dead end");
         }
+
+        return Cost(graph);
     }
 
-    private long Part2()
-    {
-        var connections = map.AllBut('.', '#')
-            .ToDictionary(v => v, v => dirs[map[v]]);
+    private long Part2() => Cost(
+        Graph.FromEdges(
+            BuildGraph().HamiltonianCycle() ?? throw new Exception("No single loop")
+        )
+    );
 
-        foreach (var v in map.All('#'))
-            connections[v] = [];
+    // Граф возможных соединений: соседние клетки, которые обе допускают связь друг с другом.
+    private Graph<V, (V A, V B)> BuildGraph() => Graph.FromNeighbours(
+        map.AllBut('#'),
+        v => Allowed(v).Select(d => v + d).Where(u => Allowed(u).Contains(v - u))
+    );
 
-        foreach (var v in map.All('.'))
-            connections[v] = [.. V.area4.Where(d => map.Inside(v + d) && map[v + d] != '#')];
+    // Куда может вести дорожка из клетки: у известной формы — её направления, у «.» — любые соседи-не-препятствия.
+    private IEnumerable<V> Allowed(V v) =>
+        !map.Inside(v) || map[v] == '#'
+            ? []
+            : map[v] == '.'
+                ? V.area4.Where(d => map.Inside(v + d) && map[v + d] != '#')
+                : dirs[map[v]];
 
-        var undef = connections.Where(x => x.Value.Count > 2).Select(x => x.Key).ToHashSet();
-        while (true)
-        {
-            var fix = false;
-            foreach (var v in undef.ToArray())
-            {
-                var ds = connections[v].Where(d => connections[v + d].Count == 2 && connections[v + d].Contains(-d)).ToArray();
-                if (ds.Length == 2)
-                {
-                    connections[v] = [.. ds];
-                    undef.Remove(v);
-                    fix = true;
-                }
-                else
-                {
-                    ds = connections[v].Where(d => connections[v + d].Contains(-d)).ToArray();
-                    if (ds.Length < connections[v].Count)
-                    {
-                        if (ds.Length < 2)
-                            throw new Exception("WTF?");
-                        
-                        connections[v] = [.. ds];
-                        fix = true;
-                    }
-                }
-            }
-            
-            if (!fix)
-                break;
-        }
-        
-        Print();
-
-        var edges = connections
-            .SelectMany(x => x.Value.Select(d => new HashSet<V>{x.Key, x.Key + d}))
-            .Select(t => GetDirKey(t)!.Value)
-            .Distinct()
-            .ToArray();
-
-        Dictionary<V, (V, V)[]> edgesByPos = edges
-            .SelectMany(e => new[]
-            {
-                (v: e.Item1, e),
-                (v: e.Item2, e),
-            })
-            .GroupBy(x => x.v)
-            .ToDictionary(x => x.Key, x => x.Select(v => v.e).ToArray());
-
-        Dictionary<(V, V), int> states = edges.ToDictionary(x => x, _ => 0);
-        var unkEdges = edges.ToHashSet();
-
-        while (true)
-        {
-            var prevUnk = unkEdges.Count;
-            Console.WriteLine("S:" + unkEdges.Count);
-            
-            foreach (var e in unkEdges.ToArray())
-            foreach (var v in new[]{e.Item1, e.Item2})
-            {
-                var es = edgesByPos[v];
-                if (es.Count(ee => states[ee] <= 1) == 2)
-                {
-                    foreach (var ee in es)
-                    {
-                        states[ee] = 1;
-                        unkEdges.Remove(ee);
-                    }
-                }
-            }
-            Console.WriteLine("S1:" + unkEdges.Count);
-
-
-            foreach (var e in unkEdges.ToArray())
-            foreach (var v in new[]{e.Item1, e.Item2})
-            {
-                var es = edgesByPos[v];
-                if (es.Count(ee => states[ee] == 1) == 2)
-                {
-                    foreach (var ee in es)
-                    {
-                        if (states[ee] == 0)
-                        { 
-                            states[ee] = 2;
-                            unkEdges.Remove(ee);
-                        }
-                    }
-                }
-            }
-            Console.WriteLine("S2:" + unkEdges.Count);
-
-
-            foreach (var e in unkEdges.ToArray())
-            {
-                var startV = e.Item1;
-                var edgeCount = 0;
-
-                var cur = e;
-                var curV = startV;
-                var cycle = false;
-                while (true)
-                {
-                    var nextV = cur.Item1 == curV ? cur.Item2 : cur.Item1;
-                    if (nextV == startV)
-                    {
-                        cycle = true;
-                        break;
-                    }
-                    edgeCount++;
-
-                    var nextIncluded = edgesByPos[nextV].Where(ne => ne != cur && states[ne] == 1).ToArray();
-                    if (nextIncluded.Length == 0)
-                        break;
-
-                    if (nextIncluded.Length == 1)
-                    {
-                        cur = nextIncluded[0];
-                        curV = nextV;
-                        continue;
-                    }
-
-                    throw new Exception("WTF???");
-                }
-
-                if (cycle && edgeCount != edges.Length)
-                {
-                    states[e] = 2;
-                    unkEdges.Remove(e);
-                }
-            }
-
-            Console.WriteLine("S3:" + unkEdges.Count);
-            
-            foreach (var e in unkEdges.ToArray())
-            {
-                if (states[e] != 0)
-                    continue;
-                
-                states[e] = 2;
-                var brs = FindBridges();
-                if (brs.Count <= 0)
-                    states[e] = 0;
-                else
-                {
-                    states[e] = 1;
-                    unkEdges.Remove(e);
-                    foreach (var br in brs)
-                    {
-                        states[br] = 1;
-                        unkEdges.Remove(br);
-                    }
-                }
-
-                List<(V, V)> FindBridges()
-                {
-                    var tin = new Dictionary<V, long>();
-                    var low = new Dictionary<V, long>();
-                    var bridges = new List<(V, V)>();
-                    var timer = 0;
-                    
-                    foreach (var v in edgesByPos.Keys)
-                    {
-                        if (!tin.ContainsKey(v))
-                            Dfs(v, null);
-                    }
-
-                    return bridges;
-                    
-                    void Dfs(V v, V? parent)
-                    {
-                        tin[v] = low[v] = timer;
-                        timer++;
-
-                        foreach (var ne in edgesByPos[v])
-                        {
-                            if (states[ne] == 2)
-                                continue;
-                            
-                            var u = ne.Item1 == v ? ne.Item2 : ne.Item1;
-                            if (u == parent)
-                                continue;
-
-                            if (tin.ContainsKey(u))
-                                low[v] = Math.Min(low[v], tin[u]);
-                            else
-                            {
-                                Dfs(u, v);
-                                low[v] = Math.Min(low[v], low[u]);
-                                if (low[u] > tin[v])
-                                    bridges.Add(ne);
-                            }
-                        }
-                    }
-                }
-
-                /*
-                 def find_bridges(graph):
-                   n = len(graph)
-                   tin = [-1] * n
-                   low = [-1] * n
-                   bridges = []
-                   timer = 0
-
-                   def dfs(v, parent):
-                       nonlocal timer
-
-                       tin[v] = low[v] = timer
-                       timer += 1
-
-                       for u in graph[v]:
-                           if u == parent:
-                               continue
-
-                           if tin[u] != -1:
-                               low[v] = min(low[v], tin[u])
-                           else:
-                               dfs(u, v)
-                               low[v] = min(low[v], low[u])
-
-                               if low[u] > tin[v]:
-                                   bridges.append((v, u))
-
-                   for v in range(n):
-                       if tin[v] == -1:
-                           dfs(v, -1)
-
-                   return bridges
-                 *
-                 */
-                
-            }
-
-            Console.WriteLine("S4:" + unkEdges.Count);
-
-            if (prevUnk == unkEdges.Count)
-                break;
-        }
-
-        if (unkEdges.Count != 0)
-            throw new Exception("WTF???");
-
-        foreach (var (v, es) in edgesByPos.ToArray())
-        {
-            connections[v] = [.. es.Where(t => states[t] == 1).Select(t => t.Item1 == v ? t.Item2 - t.Item1 : t.Item1 - t.Item2)];
-        }
-        
-        Print();
-
-        return connections
-            .Where(x => x.Value.Count == 2)
-            .Select(x => Cost(x.Value, x.Key))
-            .Sum();
-
-        void Print()
-        {
-            foreach (var row in map.Rows()) 
-                Console.WriteLine(string.Join("", row.Select(v => ByDirs(connections[v]))));
-
-            Console.WriteLine();
-        }
-    }
+    // Сумма по клеткам со степенью 2: форма по направлениям к соседям × позиционный множитель.
+    private static long Cost(Graph<V, (V A, V B)> graph) => graph.Nodes
+        .Where(v => graph.Degree(v) == 2)
+        .Sum(v => baseTime[dirs.Single(x => x.Value.SetEquals(graph.Neighbours(v).Select(u => u - v))).Key] * (1 + v.Y + 1000 * v.X));
 }
