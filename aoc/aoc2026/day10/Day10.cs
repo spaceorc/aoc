@@ -381,23 +381,23 @@ public class Day10(params Map<char>[] input)
             .Distance);
     });
 
-    string GetKey(IEnumerable<V> vs) => string.Join(",", vs.Select(v => v.ToString()));
-
-    private long Part2()
+    // Все роботы двигаются одной командой: A* по состояниям «позиции всех роботов».
+    // Эвристика — максимум по роботам расстояния до ближайшего укрытия (BFS из всех укрытий):
+    // одна команда уменьшает расстояние каждого робота не больше чем на 1, так что оценка не завышена.
+    private long Part2() => input.Product(map =>
     {
-        var res = 1L;
-        foreach (var map in input)
-        {
-            res *= Search
-                .Bfs(
-                    [map.All('@').ToArray()],
-                    vs => V.area4.Select(d => vs.Select(v => map.At(v + d) != '#' ? v + d : v).ToArray()),
-                    GetKey
-                ).First(x => x.State.All(v => map.At(v) == 'S')).Distance;
-            res.Out("n:");
-        }
+        var toShelter = Search
+            .Bfs(map.All('S'), v => v.Area4().Where(n => map.At(n) != '#'))
+            .ToDictionary(x => x.State, x => x.Distance);
 
-        // 23798320 * 25 = 594958000
-        return res;
-    }
+        return Search
+            .AStar(
+                [map.All('@').ToArray()],
+                vs => V.area4.Select(d => vs.Select(v => map.At(v + d) != '#' ? v + d : v).ToArray()),
+                vs => vs.Max(v => toShelter[v]),
+                vs => string.Join(",", vs)
+            )
+            .First(x => x.State.All(v => map.At(v) == 'S'))
+            .Distance;
+    });
 }
