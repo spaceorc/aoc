@@ -274,7 +274,6 @@ public class Day9(Map<char> map)
         var graph = BuildGraph();
         while (true)
         {
-            // Клетка, у которой ровно два соседа уже определены (степень 2), соединена именно с ними.
             var removed = graph.Nodes
                 .Where(v => graph.Degree(v) > 2)
                 .Select(v => (v, confirmed: graph.Neighbours(v).Where(u => graph.Degree(u) == 2).ToArray()))
@@ -299,13 +298,11 @@ public class Day9(Map<char> map)
         )
     );
 
-    // Граф возможных соединений: соседние клетки, которые обе допускают связь друг с другом.
     private Graph<V, (V A, V B)> BuildGraph() => Graph.FromNeighbours(
         map.AllBut('#'),
         v => Allowed(v).Select(d => v + d).Where(u => Allowed(u).Contains(v - u))
     );
 
-    // Куда может вести дорожка из клетки: у известной формы — её направления, у «.» — любые соседи-не-препятствия.
     private IEnumerable<V> Allowed(V v) =>
         !map.Inside(v) || map[v] == '#'
             ? []
@@ -313,7 +310,6 @@ public class Day9(Map<char> map)
                 ? V.area4.Where(d => map.Inside(v + d) && map[v + d] != '#')
                 : dirs[map[v]];
 
-    // Сумма по клеткам со степенью 2: форма по направлениям к соседям × позиционный множитель.
     private static long Cost(Graph<V, (V A, V B)> graph) => graph.Nodes
         .Where(v => graph.Degree(v) == 2)
         .Sum(v => baseTime[dirs.Single(x => x.Value.SetEquals(graph.Neighbours(v).Select(u => u - v))).Key] * (1 + v.Y + 1000 * v.X));

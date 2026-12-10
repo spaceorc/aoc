@@ -367,7 +367,6 @@ public class Day10(params Map<char>[] input)
         Part2().Out("Part 2: ");
     }
 
-    // Каждый робот независимо идёт к ближайшему укрытию; эвристика A* — манхэттенское расстояние до него.
     private long Part1() => input.Product(map =>
     {
         var shelters = map.All('S').ToArray();
@@ -381,9 +380,6 @@ public class Day10(params Map<char>[] input)
             .Distance);
     });
 
-    // Все роботы двигаются одной командой: A* по состояниям «позиции всех роботов».
-    // Эвристика — максимум по роботам расстояния до ближайшего укрытия (BFS из всех укрытий):
-    // одна команда уменьшает расстояние каждого робота не больше чем на 1, так что оценка не завышена.
     private long Part2() => input.Product(map =>
     {
         var toShelter = Search

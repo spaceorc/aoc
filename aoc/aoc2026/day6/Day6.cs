@@ -113,7 +113,6 @@ namespace aoc.aoc2026.day6;
 
 public class Day6([Atom("-,")] (int source, int[] targets)[] input)
 {
-    // Опорные огни: ID → координаты. Пример маленький, у настоящего входа — свои точки.
     private readonly Dictionary<int, V> anchors = input.Length < 100
         ? new Dictionary<int, V> { [1] = new(11, 20), [2] = new(10, 22), [3] = new(12, 20) }
         : new Dictionary<int, V> { [1] = new(47, 30), [2] = new(29, 59), [3] = new(56, 35) };
