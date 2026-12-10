@@ -11,37 +11,47 @@ public static class Search
         Func<TState, IEnumerable<TState>> getNextStates,
         long maxDistance = long.MaxValue
     )
-        where TState : notnull
+        where TState : notnull => Bfs(startFrom, getNextStates, state => state, maxDistance);
+
+    // getKey — по какому ключу считать состояния одинаковыми (например, для массивов
+    // или когда часть состояния не важна). Из состояний с одним ключом берётся первое найденное.
+    public static IEnumerable<SearchPathItem<TState>> Bfs<TState, TKey>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<TState>> getNextStates,
+        Func<TState, TKey> getKey,
+        long maxDistance = long.MaxValue
+    )
+        where TKey : notnull
     {
-        var queue = new Queue<TState>();
-        var used = new Dictionary<TState, SearchPathItem<TState>>();
+        var queue = new Queue<SearchPathItem<TState>>();
+        var used = new Dictionary<TKey, SearchPathItem<TState>>();
         foreach (var state in startFrom)
         {
-            queue.Enqueue(state);
-            used.Add(state, new SearchPathItem<TState>(state, 0, null));
+            if (!used.TryAdd(getKey(state), new SearchPathItem<TState>(state, 0, null)))
+                continue;
+            queue.Enqueue(used[getKey(state)]);
         }
 
-        while (queue.Count > 0)
+        while (queue.TryDequeue(out var curItem))
         {
-            var cur = queue.Dequeue();
-            var curItem = used[cur];
-
             yield return curItem;
 
             if (curItem.Distance >= maxDistance)
                 continue;
 
-            foreach (var next in getNextStates(cur))
+            foreach (var next in getNextStates(curItem.State))
             {
-                if (used.TryGetValue(next, out var prev))
+                var key = getKey(next);
+                if (used.TryGetValue(key, out var prev))
                 {
                     if (prev.Distance == curItem.Distance + 1)
                         prev.Predecessors.Add(curItem);
                     continue;
                 }
 
-                used.Add(next, new SearchPathItem<TState>(next, curItem.Distance + 1, curItem));
-                queue.Enqueue(next);
+                var nextItem = new SearchPathItem<TState>(next, curItem.Distance + 1, curItem);
+                used.Add(key, nextItem);
+                queue.Enqueue(nextItem);
             }
         }
     }
