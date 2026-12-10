@@ -145,4 +145,87 @@ public static class Search
             }
         }
     }
+
+    // A*: как Dijkstra, но очередь упорядочена по Distance + heuristic(state).
+    // heuristic — нижняя оценка оставшегося пути до цели; она не должна её завышать
+    // (и лучше, чтобы была согласованной: h(a) <= d(a, b) + h(b)), иначе Distance может быть не минимальным.
+    // Состояния выдаются в порядке извлечения из очереди; обычно ищут First(x => цель).
+    public static IEnumerable<SearchPathItem<TState>> AStar<TState>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<(TState state, long distance)>> getNextStates,
+        Func<TState, long> heuristic,
+        long maxDistance = long.MaxValue
+    )
+        where TState : notnull => AStar(startFrom, getNextStates, heuristic, state => state, maxDistance);
+
+    // Все шаги стоят 1.
+    public static IEnumerable<SearchPathItem<TState>> AStar<TState>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<TState>> getNextStates,
+        Func<TState, long> heuristic,
+        long maxDistance = long.MaxValue
+    )
+        where TState : notnull => AStar(startFrom, s => getNextStates(s).Select(n => (n, 1L)), heuristic, state => state, maxDistance);
+
+    public static IEnumerable<SearchPathItem<TState>> AStar<TState, TKey>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<TState>> getNextStates,
+        Func<TState, long> heuristic,
+        Func<TState, TKey> getKey,
+        long maxDistance = long.MaxValue
+    )
+        where TKey : notnull => AStar(startFrom, s => getNextStates(s).Select(n => (n, 1L)), heuristic, getKey, maxDistance);
+
+    // getKey — по какому ключу считать состояния одинаковыми, как в Bfs.
+    public static IEnumerable<SearchPathItem<TState>> AStar<TState, TKey>(
+        IEnumerable<TState> startFrom,
+        Func<TState, IEnumerable<(TState state, long distance)>> getNextStates,
+        Func<TState, long> heuristic,
+        Func<TState, TKey> getKey,
+        long maxDistance = long.MaxValue
+    )
+        where TKey : notnull
+    {
+        var queue = new PriorityQueue<SearchPathItem<TState>, long>();
+        var best = new Dictionary<TKey, SearchPathItem<TState>>();
+        var closed = new HashSet<TKey>();
+        foreach (var state in startFrom)
+        {
+            var item = new SearchPathItem<TState>(state, 0, null);
+            if (best.TryAdd(getKey(state), item))
+                queue.Enqueue(item, heuristic(state));
+        }
+
+        while (queue.TryDequeue(out var cur, out _))
+        {
+            var key = getKey(cur.State);
+            if (!ReferenceEquals(best[key], cur) || !closed.Add(key))
+                continue; // устаревшая запись: потом нашёлся путь короче
+
+            yield return cur;
+            if (cur.Distance >= maxDistance)
+                continue;
+
+            foreach (var (next, distance) in getNextStates(cur.State))
+            {
+                var nextKey = getKey(next);
+                var nextDistance = cur.Distance + distance;
+                if (best.TryGetValue(nextKey, out var prev))
+                {
+                    if (prev.Distance == nextDistance)
+                    {
+                        prev.Predecessors.Add(cur);
+                        continue;
+                    }
+
+                    if (prev.Distance < nextDistance || closed.Contains(nextKey))
+                        continue;
+                }
+
+                var nextItem = new SearchPathItem<TState>(next, nextDistance, cur);
+                best[nextKey] = nextItem;
+                queue.Enqueue(nextItem, nextDistance + heuristic(next));
+            }
+        }
+    }
 }
