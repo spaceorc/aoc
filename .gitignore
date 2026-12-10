@@ -354,5 +354,6 @@ MigrationBackup/
 
 # AoC inputs must not be published
 input.txt
+input*.txt
 input.prog
 aoc/aoc2023/day*.txt

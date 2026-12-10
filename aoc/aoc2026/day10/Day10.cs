@@ -367,27 +367,19 @@ public class Day10(params Map<char>[] input)
         Part2().Out("Part 2: ");
     }
 
-    private long Part1()
+    // Каждый робот независимо идёт к ближайшему укрытию; эвристика A* — манхэттенское расстояние до него.
+    private long Part1() => input.Product(map =>
     {
-        var res = 1L;
-        foreach (var map in input)
-        {
-            var rres = 0L;
-            foreach (var s in map.All('@'))
-            {
-                rres += Search.Bfs(
-                        [s],
-                        v => v.Area4().Where(n => map.At(n) != '#')
-                    )
-                    .First(x => map.At(x.State) == 'S')
-                    .Distance;
-            }
-
-            res *= rres;
-        }
-
-        return res;
-    }
+        var shelters = map.All('S').ToArray();
+        return map.All('@').Sum(robot => Search
+            .AStar(
+                [robot],
+                v => v.Area4().Where(n => map.At(n) != '#'),
+                v => shelters.Min(v.MDistTo)
+            )
+            .First(x => map.At(x.State) == 'S')
+            .Distance);
+    });
 
     string GetKey(IEnumerable<V> vs) => string.Join(",", vs.Select(v => v.ToString()));
 
