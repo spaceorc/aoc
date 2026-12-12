@@ -24,12 +24,12 @@ public record R(long Start, long Len)
     public IEnumerable<R> ExceptWith(IEnumerable<R> others)
     {
         var s = Start;
-        foreach (var u in others.OrderBy(x => x.Start))
+        foreach (var u in others.Where(u => !u.IsEmpty).OrderBy(x => x.Start))
         {
-            var part = FromStartEnd(s, u.Start);
+            var part = FromStartEnd(s, Min(u.Start, End));
             if (!part.IsEmpty)
                 yield return part;
-            s = u.End;
+            s = Max(s, u.End);
         }
 
         var lastPart = FromStartEnd(s, End);

@@ -8,23 +8,27 @@ public static class RHelpers
 {
     public static RangeSet ToRangeSet(this IEnumerable<R> ranges) => new(ranges);
 
-    public static IEnumerable<(R range, int count)> Coverage(this IEnumerable<R> ranges)
+    public static IEnumerable<(R range, int count)> Coverage(this IEnumerable<R> ranges) =>
+        ranges.Select(r => (r, 1L)).Coverage().Select(x => (x.range, (int)x.weight));
+
+    public static IEnumerable<(R range, long weight)> Coverage(this IEnumerable<(R range, long weight)> ranges)
     {
         var events = ranges
-            .Where(r => !r.IsEmpty)
-            .SelectMany(r => new[] { (at: r.Start, delta: 1), (at: r.End, delta: -1) })
+            .Where(r => !r.range.IsEmpty && r.weight != 0)
+            .SelectMany(r => new[] { (at: r.range.Start, delta: r.weight), (at: r.range.End, delta: -r.weight) })
             .GroupBy(e => e.at, e => e.delta)
             .Select(g => (at: g.Key, delta: g.Sum()))
+            .Where(e => e.delta != 0)
             .OrderBy(e => e.at);
 
-        var count = 0;
-        var prev = 0L;
+        var weight = 0L;
+        var start = 0L;
         foreach (var (at, delta) in events)
         {
-            if (count > 0 && at > prev)
-                yield return (R.FromStartEnd(prev, at), count);
-            count += delta;
-            prev = at;
+            if (weight != 0)
+                yield return (R.FromStartEnd(start, at), weight);
+            weight += delta;
+            start = at;
         }
     }
 

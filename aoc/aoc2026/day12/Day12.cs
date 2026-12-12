@@ -320,25 +320,83 @@ namespace aoc.aoc2026.day12;
 //         (вверх/вниз/влево/вправо по .) от любой . левого столбца до
 //         любой . правого столбца.
 //
+// Part 2: нет — последний день, вторую звезду дают за все остальные.
+//
 // Пример (sample.txt):
 //   0 развёртываний (карта 25x25): 40
 //   8 развёртываний (карта 9765625x9765625): Part 1: 19472200
 
 public class Day12(string[] input)
 {
-    public void Solve()
-    {
-        Part1().Out("Part 1: ");
-        Part2().Out("Part 2: ");
-    }
+    private static readonly V[] exits = [V.up, V.right, V.down, V.left];
+
+    private readonly Dictionary<char, (Map<char> Recursive, Map<char> Mundane)> rooms = input
+        .Regions()
+        .Chunk(3)
+        .ToDictionary(
+            room => room[0][0].Split('"')[1].Single(),
+            room => (Map<char>.Parse(room[1]), Map<char>.Parse(room[2]))
+        );
+
+    public void Solve() => Part1().Out("Part 1: ");
 
     private long Part1()
     {
-        return 0;
+        var links = rooms.ToDictionary(r => r.Key, r => MundaneLinks(r.Value.Mundane));
+        for (var level = 0; level < 9; level++)
+        {
+            var inner = links;
+            links = rooms.ToDictionary(r => r.Key, r => RecursiveLinks(r.Value.Recursive, inner));
+        }
+
+        return links['T'][Key(1, 3)];
     }
 
-    private long Part2()
+    private static Dictionary<(int, int), long> MundaneLinks(Map<char> map)
     {
-        return 0;
+        var links = new Dictionary<(int, int), long>();
+        for (var from = 0; from < 4; from++)
+        {
+            var distances = Search.Bfs([Door(map, from)], v => map.Area4(v).Where(n => map.At(n) == '.'))
+                .ToDictionary(x => x.State, x => x.Distance);
+            for (var to = from + 1; to < 4; to++)
+                if (distances.TryGetValue(Door(map, to), out var distance))
+                    links[Key(from, to)] = distance;
+        }
+
+        return links;
     }
+
+    private static Dictionary<(int, int), long> RecursiveLinks(Map<char> map, Dictionary<char, Dictionary<(int, int), long>> inner)
+    {
+        var links = new Dictionary<(int, int), long>();
+        for (var from = 0; from < 4; from++)
+        {
+            var distances = Search.Dijkstra(
+                    [(v: Door(map, from), enter: from)],
+                    s => Enumerable.Range(0, 4)
+                        .Where(exit => map.Inside(s.v + exits[exit]) && inner[map[s.v]].ContainsKey(Key(s.enter, exit)))
+                        .Select(exit => ((s.v + exits[exit], Opposite(exit)), inner[map[s.v]][Key(s.enter, exit)] + 1))
+                )
+                .ToLookup(x => x.State.v);
+
+            for (var to = from + 1; to < 4; to++)
+            {
+                var door = Door(map, to);
+                var best = distances[door]
+                    .Where(x => inner[map[door]].ContainsKey(Key(x.State.enter, to)))
+                    .Select(x => x.Distance + inner[map[door]][Key(x.State.enter, to)])
+                    .DefaultIfEmpty(-1)
+                    .Min();
+                if (best >= 0)
+                    links[Key(from, to)] = best;
+            }
+        }
+
+        return links;
+    }
+
+    private static V Door(Map<char> map, int side) => new V(map.sizeX / 2, map.sizeY / 2) + exits[side] * (map.sizeX / 2);
+    private static int Opposite(int side) => (side + 2) % 4;
+    private static (int, int) Key(int a, int b) => (Math.Min(a, b), Math.Max(a, b));
 }

@@ -23,6 +23,25 @@ public class RHelpers_Tests
     }
 
     [Test]
+    public void Coverage_MergesAdjacentWithSameCount()
+    {
+        new[] { Rng(0, 2), Rng(2, 4), Rng(1, 3), Rng(3, 5) }.Coverage().Should().Equal(
+            (Rng(0, 1), 1),
+            (Rng(1, 4), 2),
+            (Rng(4, 5), 1));
+    }
+
+    [Test]
+    public void Coverage_Weighted()
+    {
+        new[] { (Rng(0, 4), 3L), (Rng(2, 6), -3L), (Rng(5, 7), 10L), (Rng(8, 9), 0L) }.Coverage().Should().Equal(
+            (Rng(0, 2), 3L),
+            (Rng(4, 5), -3L),
+            (Rng(5, 6), 7L),
+            (Rng(6, 7), 10L));
+    }
+
+    [Test]
     public void Overlay()
     {
         var items = new[] { ("a", Rng(0, 4)), ("b", Rng(2, 6)), ("c", Rng(8, 9)) };
@@ -64,6 +83,16 @@ public class RHelpers_Tests
             coverage.Zip(coverage.Skip(1)).All(p => p.First.range.End <= p.Second.range.Start).Should().BeTrue();
             overlay.Zip(overlay.Skip(1)).All(p => p.First.range.End <= p.Second.range.Start).Should().BeTrue();
             coverage.All(c => c.count > 0 && !c.range.IsEmpty).Should().BeTrue();
+
+            var weighted = ranges.Select(x => (x.range, weight: (long)random.Next(-3, 4))).ToArray();
+            var weightedCoverage = weighted.Coverage().ToArray();
+            foreach (var x in domain)
+                weightedCoverage.Where(c => c.range.Contains(x)).Sum(c => c.weight)
+                    .Should().Be(weighted.Where(w => w.range.Contains(x)).Sum(w => w.weight));
+            weightedCoverage.Zip(weightedCoverage.Skip(1))
+                .All(p => p.First.range.End < p.Second.range.Start || p.First.range.End == p.Second.range.Start && p.First.weight != p.Second.weight)
+                .Should().BeTrue();
+            weightedCoverage.All(c => c.weight != 0 && !c.range.IsEmpty).Should().BeTrue();
         }
     }
 }
