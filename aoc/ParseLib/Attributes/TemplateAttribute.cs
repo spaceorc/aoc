@@ -29,7 +29,7 @@ public class TemplateAttribute(string template) : StructureAttribute
             return new RegexSingleElementStructure(type, regex, TypeStructureParser.Parse(type, null, context.Nested(groupName)));
         }
 
-        var constructor = type.GetConstructors().Single(x => x.GetParameters().Length != 0);
+        var constructor = type.GetConstructors().MaxBy(x => x.GetParameters().Length)!;
         var paramStructures = new List<(string Group, TypeStructure Structure)>();
         for (var paramIndex = 0; paramIndex < constructor.GetParameters().Length; paramIndex++)
         {

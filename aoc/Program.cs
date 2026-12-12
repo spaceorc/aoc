@@ -1,4 +1,4 @@
-using aoc.aoc2026.day10;
+using aoc.aoc2026.day11;
 using aoc.ParseLib;
 
 namespace aoc;
@@ -7,6 +7,6 @@ public static class Program
 {
     private static void Main()
     {
-        Runner.Run<Day10>();
+        Runner.Run<Day11>();
     }
 }

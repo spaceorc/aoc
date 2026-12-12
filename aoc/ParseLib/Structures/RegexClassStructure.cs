@@ -16,7 +16,7 @@ public record RegexClassStructure(Type Type, Regex Regex, params (string Group, 
             throw new InvalidOperationException($"Source doesn't match. Regex: {Regex}. Source: {source}");
 
         var parameters = new object?[Parameters.Length];
-        var constructor = Type.GetConstructors().Single(x => x.GetParameters().Any());
+        var constructor = Type.GetConstructors().MaxBy(x => x.GetParameters().Length)!;
         Debug.Assert(constructor.GetParameters().Length == Parameters.Length);
         for (var i = 0; i < Parameters.Length; i++)
         {

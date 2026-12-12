@@ -32,8 +32,8 @@ public record TypeStructureParserContext(
         Target: "",
         Attributes: [],
         ParentAttributes: [],
-        AllAttributes: new Dictionary<StructureAttribute, string>(),
-        UsedAttributes: new Dictionary<StructureAttribute, string>()
+        AllAttributes: new Dictionary<StructureAttribute, string>(ReferenceEqualityComparer.Instance),
+        UsedAttributes: new Dictionary<StructureAttribute, string>(ReferenceEqualityComparer.Instance)
     );
 
     public StructureAttribute? GetStructureAttribute()
