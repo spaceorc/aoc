@@ -15,5 +15,5 @@ public class Day5([Atom("-")](long start, long end)[] ranges, long[] samples)
     }
 
     private long Part1() => samples.Count(s => ranges.Any(r => r.Contains(s)));
-    private long Part2() => ranges.Pack().Sum(r => r.Len);
+    private long Part2() => ranges.ToRangeSet().Size;
 }

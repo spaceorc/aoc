@@ -126,74 +126,50 @@ namespace aoc.aoc2026.day11;
 // Пример (sample.txt):
 //   Part 1: 3545
 //   Part 2: 40 (412, 415, 416, ..., 504, 507 — полный список выше)
-using Op = (long mul, long add);
-
 public class Day11(Day11.Instruction[] program)
 {
-    private static readonly R infinite = new R(-long.MaxValue / 4, long.MaxValue / 2);
+    private static readonly R all = R.FromStartEnd(-(1L << 60), 1L << 60);
 
-    private static long PositiveInfinity = infinite.EndInclusive;
-    private static long NegativeInfinity = infinite.Start;
-
-    static bool IsPositiveInfinity(long v) => v >= PositiveInfinity;
-    static bool IsNegativeInfinity(long v) => v <= NegativeInfinity;
-    static bool IsInfinity(long v) => IsNegativeInfinity(v) || IsPositiveInfinity(v);
-
-    public abstract record Instruction(long X, Condition If)
+    public record Op(int Mul, long Add)
     {
-        public long Eval(long acc) => If.IsTrue(acc) ? DoEval(acc) : acc;
-        protected abstract long DoEval(long acc);
+        public static readonly Op Noop = new(1, 0);
+
+        public long Apply(long x) => Mul * x + Add;
+        public R Apply(R r) => Mul > 0 ? r.Shift(Add) : R.FromStartEnd(Add - r.End + 1, Add - r.Start + 1);
+        public Op Then(Op next) => new(Mul * next.Mul, next.Mul * Add + next.Add);
+        public Op Inverse() => this with { Add = -Mul * Add };
+    }
+
+    public abstract record Instruction(Op Op, Condition If)
+    {
+        public long Eval(long acc) => If.Range.Contains(acc) ? Op.Apply(acc) : acc;
+
+        public IEnumerable<long> Sources(long target)
+        {
+            var source = Op.Inverse().Apply(target);
+            if (If.Range.Contains(source))
+                yield return source;
+            if (!If.Range.Contains(target))
+                yield return target;
+        }
     }
 
     [Template(@"^acc = acc \+ (?<X>-?\d+)(?<If>.*)$", IsRegex = true)]
-    public record Add(long X, Condition If) : Instruction(X, If)
-    {
-        protected override long DoEval(long acc) => IsInfinity(acc) ? acc : acc + X;
-
-        public override string ToString() => $"acc = acc + {X}{If}";
-    }
+    public record Add(long X, Condition If) : Instruction(new Op(1, X), If);
 
     [Template(@"^acc = (?<X>-?\d+) - acc(?<If>.*)$", IsRegex = true)]
-    public record Sub(long X, Condition If) : Instruction(X, If)
-    {
-        protected override long DoEval(long acc) =>
-            IsNegativeInfinity(acc)
-                ? PositiveInfinity
-                : IsPositiveInfinity(acc)
-                    ? NegativeInfinity
-                    : X - acc;
+    public record Sub(long X, Condition If) : Instruction(new Op(-1, X), If);
 
-        public override string ToString() => $"acc = {X} - acc{If}";
-    }
-
-    public abstract record Condition
-    {
-        public abstract bool IsTrue(long acc);
-    };
+    public abstract record Condition(R Range);
 
     [Template("")]
-    public record Always : Condition
-    {
-        public override bool IsTrue(long acc) => true;
-
-        public override string ToString() => "";
-    }
+    public record Always() : Condition(all);
 
     [Template(" if acc < {Y}")]
-    public record Less(long Y) : Condition
-    {
-        public override bool IsTrue(long acc) => acc < Y;
-
-        public override string ToString() => $" if acc < {Y}";
-    }
+    public record Less(long Y) : Condition(R.FromStartEnd(all.Start, Y));
 
     [Template(" if acc > {Y}")]
-    public record Greater(long Y) : Condition
-    {
-        public override bool IsTrue(long acc) => acc > Y;
-
-        public override string ToString() => $" if acc > {Y}";
-    }
+    public record Greater(long Y) : Condition(R.FromStartEnd(Y + 1, all.End));
 
     public void Solve()
     {
@@ -201,760 +177,57 @@ public class Day11(Day11.Instruction[] program)
         Part2().Out("Part 2: ");
     }
 
-    private long Part1()
-    {
-        var acc = 2026L;
-        foreach (var instruction in program)
-        {
-            var next = instruction.Eval(acc);
-            acc = next;
-        }
-
-        return acc;
-    }
-
-    private (Dictionary<Op, (Instruction prog, List<R> ranges)> intermediate, List<(R range, List<Instruction> prog)> rangeToProgs) CalcRangeToProgsAt(
-        int pointer,
-        // int? startFromPointer = null,
-        // Dictionary<Op, (Instruction prog, List<R> ranges)>? startFrom = null,
-        Dictionary<int, List<long>>? valuesAt = null
-    )
-    {
-        Instruction Combine(Instruction a, Instruction b)
-        {
-            if (a is Add add1)
-            {
-                if (b is Add add2)
-                {
-                    // acc = acc + X1
-                    // acc = acc + X2
-                    // =>
-                    // acc = acc + (X1 + X2)
-                    return new Add(add1.X + add2.X, new Always());
-                }
-
-                if (b is Sub sub2)
-                {
-                    // acc = acc + X1
-                    // acc = X2 - acc
-                    // =>
-                    // acc = X2 - (acc + X1) = (X2 - X1) - acc
-                    return new Sub(sub2.X - add1.X, new Always());
-                }
-
-                throw new Exception("WTF???");
-            }
-
-            if (a is Sub sub1)
-            {
-                if (b is Add add2)
-                {
-                    // acc = X1 - acc
-                    // acc = acc + X2
-                    // =>
-                    // acc = X1 - acc + X2 = (X1 + X2) - acc
-                    return new Sub(sub1.X + add2.X, new Always());
-                }
-
-                if (b is Sub sub2)
-                {
-                    // acc = X1 - acc
-                    // acc = X2 - acc
-                    // =>
-                    // acc = X2 - (X1 - acc) = acc + (X2 - X1)
-                    return new Add(sub2.X - sub1.X, new Always());
-                }
-
-                throw new Exception("WTF???");
-            }
-
-            throw new Exception("WTF???");
-        }
-
-        Condition Before(Condition after, Instruction a)
-        {
-            if (after is Always)
-                return after;
-
-            if (after is Less less)
-            {
-                if (a is Add add)
-                {
-                    // T = S + X
-                    // T < Y
-                    // => 
-                    // S + X < Y
-                    // S < Y - X
-
-                    return new Less(less.Y - add.X);
-                }
-
-                if (a is Sub sub)
-                {
-                    // T = X - S
-                    // T < Y
-                    // =>
-                    // X - S < Y
-                    // S > X - Y
-
-                    return new Greater(sub.X - less.Y);
-                }
-
-                throw new Exception("WTF???");
-            }
-
-            if (after is Greater greater)
-            {
-                if (a is Add add)
-                {
-                    // T = S + X
-                    // T > Y
-                    // => 
-                    // S + X > Y
-                    // S > Y - X
-
-                    return new Greater(greater.Y - add.X);
-                }
-
-                if (a is Sub sub)
-                {
-                    // T = X - S
-                    // T > Y
-                    // =>
-                    // X - S > Y
-                    // S < X - Y
-
-                    return new Less(sub.X - greater.Y);
-                }
-
-                throw new Exception("WTF???");
-            }
-
-            throw new Exception("WTF???");
-        }
-
-        R GetRange(Condition cond)
-        {
-            return cond switch
-            {
-                Always => infinite,
-                Greater greater => R.FromStartEnd(greater.Y + 1, infinite.End),
-                Less less => R.FromStartEnd(infinite.Start, less.Y),
-                _ => throw new ArgumentOutOfRangeException(nameof(cond))
-            };
-        }
-
-        (List<R> truePart, List<R> falsePart) ApplyTrueFalse(List<R> ranges, Condition cond)
-        {
-            if (cond is Always)
-                return (ranges, []);
-
-            if (cond is Less less)
-                return (Apply(ranges, cond), Apply(ranges, new Greater(less.Y - 1)));
-
-            if (cond is Greater greater)
-                return (Apply(ranges, cond), Apply(ranges, new Less(greater.Y + 1)));
-
-            throw new Exception("WTF???");
-        }
-
-        List<R> Apply(List<R> ranges, Condition cond)
-        {
-            switch (cond)
-            {
-                case Always:
-                    return ranges;
-                case Greater greater:
-                    var s1 = Alg.BinarySearchLowerBound(0, ranges.Count, i => ranges[i].EndInclusive > greater.Y);
-                    var res1 = ranges[s1..];
-                    if (res1.Count > 0)
-                        res1[0] = res1[0].IntersectWith(GetRange(cond));
-                    return res1;
-                case Less less:
-                    var s2 = Alg.BinarySearchLowerBound(0, ranges.Count, i => ranges[i].Start >= less.Y);
-                    var res2 = ranges[..s2];
-                    if (res2.Count > 0)
-                        res2[^1] = res2[^1].IntersectWith(GetRange(cond));
-                    return res2;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(cond));
-            }
-        }
-
-        IEnumerable<(Instruction prog, List<R> ranges)> GetNexts((Instruction prog, List<R> ranges) prev, Instruction next)
-        {
-            var before = Before(next.If, prev.prog);
-            var (truePart, falsePart) = ApplyTrueFalse(prev.ranges, before);
-            if (truePart.Count > 0)
-            {
-                var combined = Combine(prev.prog, next);
-                yield return (combined, truePart);
-            }
-
-            if (falsePart.Count > 0)
-                yield return (prev.prog, falsePart);
-        }
-
-        (Instruction prog, List<R> ranges) startProg = (new Add(0, new Always()), [infinite]);
-
-        // var programs = startFrom ?? new Dictionary<Op, (Instruction prog, List<R> ranges)>
-        var programs = new Dictionary<Op, (Instruction prog, List<R> ranges)>
-        {
-            { GetOp(startProg.prog), startProg }
-        };
-
-        // for (var i = startFromPointer ?? 0; i < program.Length; i++)
-        for (var i = 0; i < program.Length; i++)
-        {
-            Console.WriteLine($"Programs {i}: {programs.Count}");
-
-            if (valuesAt is not null && valuesAt.TryGetValue(i, out var vv))
-            {
-                var list = programs.Values
-                    .SelectMany(x => x.ranges.Select(r => (r, x.prog)))
-                    .Select(x =>
-                        {
-                            var a = x.prog.Eval(x.r.Start);
-                            var b = x.prog.Eval(x.r.EndInclusive);
-                            return x with { r = R.FromStartEndInclusive(Math.Min(a, b), Math.Max(a, b)) };
-                        }
-                    )
-                    .OrderBy(x => x.r.Start)
-                    .ThenBy(x => x.r.End)
-                    .ToList();
-
-                var rangeToProgs = R.SplitAll(list, x => x.r).Select(x => (x.range, x.item.Select(t => t.prog).DistinctBy(GetOp).ToList())).ToList();
-                var vi = 0;
-                var ri = 0;
-                List<(R range, List<Instruction> prog)> stored = new();
-
-                while (vi < vv.Count && ri < rangeToProgs.Count)
-                {
-                    if (vv[vi] < rangeToProgs[ri].range.Start)
-                    {
-                        vi++;
-                        continue;
-                    }
-
-                    if (vv[vi] > rangeToProgs[ri].range.EndInclusive)
-                    {
-                        ri++;
-                        continue;
-                    }
-
-                    stored.Add(rangeToProgs[ri]);
-                    while (vi < vv.Count && vv[vi] <= rangeToProgs[ri].range.EndInclusive)
-                        vi++;
-                }
-
-                var storeOps = stored.SelectMany(x => x.prog).Select(GetOp).ToHashSet();
-                Console.WriteLine($"Before ranges: {rangeToProgs.Count}");
-                Console.WriteLine($"Stored ops: {storeOps.Count}");
-                Console.WriteLine($"Stored ranges: {stored.Count}");
-                var storedRanges = stored.Select(x => x.range).ToList();
-
-                programs = programs
-                    .Where(x => storeOps.Contains(x.Key))
-                    .Select(x => (x.Key, Value: x.Value with { ranges = [.. x.Value.ranges.SelectMany(r => storedRanges.Select(sr => sr.IntersectWith(r))).Where(r => !r.IsEmpty)] }))
-                    .Where(x => x.Value.ranges.Count > 0)
-                    .ToDictionary(x => x.Key, x => x.Value);
-
-                // programs = programs.Where(x => storeOps.Contains(x.Key)).ToDictionary();
-                Console.WriteLine($" -> Programs {i}: {programs.Count}");
-            }
-
-            if (i == pointer)
-            {
-                var list = programs.Values
-                    .SelectMany(x => x.ranges.Select(r => (r, x.prog)))
-                    .Select(x =>
-                        {
-                            var a = x.prog.Eval(x.r.Start);
-                            var b = x.prog.Eval(x.r.EndInclusive);
-                            return x with { r = R.FromStartEndInclusive(Math.Min(a, b), Math.Max(a, b)) };
-                        }
-                    )
-                    .OrderBy(x => x.r.Start)
-                    .ThenBy(x => x.r.End)
-                    .ToList();
-
-                return (programs, [.. R.SplitAll(list, x => x.r).Select(x => (x.range, x.item.Select(t => t.prog).DistinctBy(GetOp).ToList()))]);
-            }
-
-            var nextPrograms = new Dictionary<Op, (Instruction prog, List<R> ranges)>();
-            foreach (var prev in programs.Values)
-            {
-                foreach (var (nextProg, nextRanges) in GetNexts(prev, program[i]))
-                {
-                    var nextKey = GetOp(nextProg);
-                    if (!nextPrograms.TryGetValue(nextKey, out var existing))
-                        nextPrograms.Add(nextKey, (nextProg, nextRanges));
-                    else
-                        nextPrograms[nextKey] = (nextProg, [.. R.UnionMergedOrderedByStart(existing.ranges, nextRanges)]);
-                }
-            }
-
-            programs = nextPrograms;
-        }
-
-        throw new Exception("WTF???");
-    }
-
-    private Dictionary<int, List<long>> CalcPossibleValuesAt(int pointer)
-    {
-        var res = new Dictionary<int, List<long>>();
-        res[program.Length] = [2026];
-
-        var results = new HashSet<long> { 2026 };
-
-        for (var i = program.Length - 1; i >= 0; i--)
-        {
-            Console.WriteLine($"Values {i}: {results.Count}");
-
-            var instruction = program[i];
-            var nextResults = new HashSet<long>();
-            foreach (var target in results)
-            {
-                var source = instruction switch
-                {
-                    Add add => target - add.X,
-                    Sub sub => sub.X - target,
-                    _ => throw new ArgumentOutOfRangeException()
-                };
-                if (instruction.If.IsTrue(source))
-                    nextResults.Add(source);
-                if (!instruction.If.IsTrue(target))
-                    nextResults.Add(target);
-            }
-
-            results = nextResults;
-            res[i] = [.. results.Order()];
-
-            if (i == pointer)
-                return res;
-        }
-
-        throw new Exception("WTF???");
-    }
-
-    Op GetOp(Instruction prog) => prog switch
-    {
-        Add add => (1, add.X),
-        Sub sub => (-1, sub.X),
-        _ => throw new ArgumentOutOfRangeException(nameof(prog))
-    };
-
-    Op Combine(Op a, Op b) => (a.mul * b.mul, b.mul * a.add + b.add);
+    private long Part1() => program.Aggregate(2026L, (acc, instruction) => instruction.Eval(acc));
 
     private long Part2()
     {
-        // CalcPossibleValuesAt(0);
-        // return 0;
-
-        var splitAt = program.Length < 50 ? 5 : 97;
-        var valuesAt = CalcPossibleValuesAt(splitAt);
-        var rangeToProgAt = CalcRangeToProgsAt(splitAt);
-        // var rangeToProgAt = CalcRangeToProgsAt(program.Length - 1, valuesAt);
-
-        // var rangeToProgAt2 = CalcRangeToProgsAt(program.Length - 1, splitAt, rangeToProgAt.intermediate, valuesAt);
-
-
-        // rangeToProgAt = CalcRangeToProgsAt(splitAt);
-        // valuesAt = CalcPossibleValuesAt(splitAt);
-
-        var vi = 0;
-        var ri = 0;
-        // List<(R range, List<Instruction> prog)> stored = new();
-        var vv = valuesAt[splitAt];
-        // var results = new HashSet<long>();
+        var split = program.Length < 50 ? 5 : 97;
+        var values = Backward(split);
+        var images = Forward(split).SelectMany(b => b.Value.Select(b.Key.Apply));
 
         var result = 0L;
-        while (vi < vv.Count && ri < rangeToProgAt.rangeToProgs.Count)
+        var i = 0;
+        foreach (var (range, count) in images.Coverage())
         {
-            Console.WriteLine($"{vi}/{vv.Count} --- {ri}/{rangeToProgAt.rangeToProgs.Count}");
-            if (vv[vi] < rangeToProgAt.rangeToProgs[ri].range.Start)
-            {
-                vi++;
-                continue;
-            }
-
-            if (vv[vi] > rangeToProgAt.rangeToProgs[ri].range.EndInclusive)
-            {
-                ri++;
-                continue;
-            }
-
-            while (vi < vv.Count && vv[vi] <= rangeToProgAt.rangeToProgs[ri].range.EndInclusive)
-            {
-                result += rangeToProgAt.rangeToProgs[ri].prog.Count;
-                // foreach (var pr in rangeToProgAt.rangeToProgs[ri].prog)
-                // {
-                //     var prog = Invert(pr);
-                //     results.Add(prog.Eval(vv[vi]));
-                // }
-                vi++;
-            }
+            while (i < values.Length && values[i] < range.Start)
+                i++;
+            for (; i < values.Length && values[i] < range.End; i++)
+                result += count;
         }
+
         return result;
-        
-        // var vi = 0;
-        // var ri = 0;
-        // List<(R range, List<Instruction> prog)> stored = new();
-        // var vv = valuesAt[splitAt];
-        //
-        // while (vi < vv.Count && ri < rangeToProgAt.rangeToProgs.Count)
-        // {
-        //     if (vv[vi] < rangeToProgAt.rangeToProgs[ri].range.Start)
-        //     {
-        //         vi++;
-        //         continue;
-        //     }
-        //
-        //     if (vv[vi] > rangeToProgAt.rangeToProgs[ri].range.EndInclusive)
-        //     {
-        //         ri++;
-        //         continue;
-        //     }
-        //
-        //     stored.Add(rangeToProgAt.rangeToProgs[ri]);
-        //     while (vi < vv.Count && vv[vi] <= rangeToProgAt.rangeToProgs[ri].range.EndInclusive)
-        //         vi++;
-        // }
+    }
 
-        
-        // var results = new HashSet<long>();
-        
-        // for (var index = 0; index < valuesAt[program.Length - 1].Count; index++)
-        // {
-        //     // if (index % 1000 == 0)
-        //     // Console.WriteLine($"{index}/{valuesAt.Count}");
-        //     var v = valuesAt[program.Length - 1][index];
-        //     var ri = Alg.BinarySearchLowerBound(0, rangeToProgAt.rangeToProgs.Count, i => rangeToProgAt.rangeToProgs[i].range.EndInclusive >= v);
-        //     if (ri == rangeToProgAt.rangeToProgs.Count)
-        //         continue;
-        //     if (rangeToProgAt.rangeToProgs[ri].range.Start > v)
-        //         continue;
-        //
-        //     Console.WriteLine($"{index}/{valuesAt[program.Length - 1].Count} -> {rangeToProgAt.rangeToProgs[ri].prog.Count}");
-        //
-        //     foreach (var pr in rangeToProgAt.rangeToProgs[ri].prog)
-        //     {
-        //         var prog = Invert(pr);
-        //         results.Add(prog.Eval(v));
-        //     }
-        // }
-        //
-        // return results.Count;
-
-        // Console.WriteLine(rangeToProgAt.rangeToProgs.Count);
-        // Console.WriteLine(stored.Count);
-        // Console.WriteLine(stored.SelectMany(x => x.prog.Select(GetOp)).Distinct().Count());
-        //
-        // var storeOps = stored.SelectMany(x => x.prog).Select(GetOp).ToHashSet();
-        //
-        // var neInter = rangeToProgAt.intermediate.Where(x => storeOps.Contains(x.Key)).ToDictionary();
-        // rangeToProgAt = CalcRangeToProgsAt(program.Length - 1, splitAt, neInter, valuesAt);
-
-        // return 0;
-
-
-        // var results = new HashSet<long>();
-        // for (var index = 0; index < valuesAt[program.Length - 1].Count; index++)
-        // {
-        //     // if (index % 1000 == 0)
-        //     // Console.WriteLine($"{index}/{valuesAt.Count}");
-        //     var v = valuesAt[program.Length - 1][index];
-        //     var ri = Alg.BinarySearchLowerBound(0, rangeToProgAt.rangeToProgs.Count, i => rangeToProgAt.rangeToProgs[i].range.EndInclusive >= v);
-        //     if (ri == rangeToProgAt.rangeToProgs.Count)
-        //         continue;
-        //     if (rangeToProgAt.rangeToProgs[ri].range.Start > v)
-        //         continue;
-        //
-        //     Console.WriteLine($"{index}/{valuesAt[program.Length - 1].Count} -> {rangeToProgAt.rangeToProgs[ri].prog.Count}");
-        //
-        //     foreach (var pr in rangeToProgAt.rangeToProgs[ri].prog)
-        //     {
-        //         var prog = Invert(pr);
-        //         results.Add(prog.Eval(v));
-        //     }
-        // }
-        //
-        // return results.Count;
-
-
-        Instruction Invert(Instruction a)
+    private Dictionary<Op, RangeSet> Forward(int count)
+    {
+        var branches = new Dictionary<Op, RangeSet> { [Op.Noop] = new([all]) };
+        foreach (var instruction in program[..count])
         {
-            if (a is Add add)
+            var next = new Dictionary<Op, RangeSet>();
+            foreach (var (op, ranges) in branches)
             {
-                // T = S + X
-                // S = T - X
-                return new Add(-add.X, new Always());
+                var cond = op.Inverse().Apply(instruction.If.Range);
+                Merge(next, op.Then(instruction.Op), ranges.Intersect(cond));
+                Merge(next, op, ranges.Except(cond));
             }
 
-            // T = X - S
-            // S = X - T
-            return a;
+            branches = next;
+        }
+
+        return branches;
+
+        static void Merge(Dictionary<Op, RangeSet> target, Op op, RangeSet ranges)
+        {
+            if (!ranges.IsEmpty)
+                target[op] = target.TryGetValue(op, out var existing) ? existing.Union(ranges) : ranges;
         }
     }
 
-    // private long Part2x()
-    // {
-    //     Instruction Combine(Instruction a, Instruction b)
-    //     {
-    //         if (a is Add add1)
-    //         {
-    //             if (b is Add add2)
-    //             {
-    //                 // acc = acc + X1
-    //                 // acc = acc + X2
-    //                 // =>
-    //                 // acc = acc + (X1 + X2)
-    //                 return new Add(add1.X + add2.X, new Always());
-    //             }
-    //
-    //             if (b is Sub sub2)
-    //             {
-    //                 // acc = acc + X1
-    //                 // acc = X2 - acc
-    //                 // =>
-    //                 // acc = X2 - (acc + X1) = (X2 - X1) - acc
-    //                 return new Sub(sub2.X - add1.X, new Always());
-    //             }
-    //
-    //             throw new Exception("WTF???");
-    //         }
-    //
-    //         if (a is Sub sub1)
-    //         {
-    //             if (b is Add add2)
-    //             {
-    //                 // acc = X1 - acc
-    //                 // acc = acc + X2
-    //                 // =>
-    //                 // acc = X1 - acc + X2 = (X1 + X2) - acc
-    //                 return new Sub(sub1.X + add2.X, new Always());
-    //             }
-    //
-    //             if (b is Sub sub2)
-    //             {
-    //                 // acc = X1 - acc
-    //                 // acc = X2 - acc
-    //                 // =>
-    //                 // acc = X2 - (X1 - acc) = acc + (X2 - X1)
-    //                 return new Add(sub2.X - sub1.X, new Always());
-    //             }
-    //
-    //             throw new Exception("WTF???");
-    //         }
-    //
-    //         throw new Exception("WTF???");
-    //     }
-    //
-    //     Instruction Invert(Instruction a)
-    //     {
-    //         if (a is Add add)
-    //         {
-    //             // T = S + X
-    //             // S = T - X
-    //             return new Add(-add.X, new Always());
-    //         }
-    //
-    //         // T = X - S
-    //         // S = X - T
-    //         return a;
-    //     }
-    //
-    //     Condition Before(Condition after, Instruction a)
-    //     {
-    //         if (after is Always)
-    //             return after;
-    //
-    //         if (after is Less less)
-    //         {
-    //             if (a is Add add)
-    //             {
-    //                 // T = S + X
-    //                 // T < Y
-    //                 // => 
-    //                 // S + X < Y
-    //                 // S < Y - X
-    //
-    //                 return new Less(less.Y - add.X);
-    //             }
-    //
-    //             if (a is Sub sub)
-    //             {
-    //                 // T = X - S
-    //                 // T < Y
-    //                 // =>
-    //                 // X - S < Y
-    //                 // S > X - Y
-    //
-    //                 return new Greater(sub.X - less.Y);
-    //             }
-    //
-    //             throw new Exception("WTF???");
-    //         }
-    //
-    //         if (after is Greater greater)
-    //         {
-    //             if (a is Add add)
-    //             {
-    //                 // T = S + X
-    //                 // T > Y
-    //                 // => 
-    //                 // S + X > Y
-    //                 // S > Y - X
-    //
-    //                 return new Greater(greater.Y - add.X);
-    //             }
-    //
-    //             if (a is Sub sub)
-    //             {
-    //                 // T = X - S
-    //                 // T > Y
-    //                 // =>
-    //                 // X - S > Y
-    //                 // S < X - Y
-    //
-    //                 return new Less(sub.X - greater.Y);
-    //             }
-    //
-    //             throw new Exception("WTF???");
-    //         }
-    //
-    //         throw new Exception("WTF???");
-    //     }
-    //
-    //     R Infinite = new R(-long.MaxValue / 4, long.MaxValue / 2);
-    //
-    //     R GetRange(Condition cond)
-    //     {
-    //         return cond switch
-    //         {
-    //             Always => Infinite,
-    //             Greater greater => R.FromStartEnd(greater.Y + 1, Infinite.End),
-    //             Less less => R.FromStartEnd(Infinite.Start, less.Y),
-    //             _ => throw new ArgumentOutOfRangeException(nameof(cond))
-    //         };
-    //     }
-    //
-    //     (List<R> truePart, List<R> falsePart) ApplyTrueFalse(List<R> ranges, Condition cond)
-    //     {
-    //         if (cond is Always)
-    //             return (ranges, []);
-    //
-    //         if (cond is Less less)
-    //             return (Apply(ranges, cond), Apply(ranges, new Greater(less.Y - 1)));
-    //
-    //         if (cond is Greater greater)
-    //             return (Apply(ranges, cond), Apply(ranges, new Less(greater.Y + 1)));
-    //
-    //         throw new Exception("WTF???");
-    //     }
-    //
-    //     List<R> Apply(List<R> ranges, Condition cond)
-    //     {
-    //         switch (cond)
-    //         {
-    //             case Always:
-    //                 return ranges;
-    //             case Greater greater:
-    //                 var s1 = Alg.BinarySearchLowerBound(0, ranges.Count, i => ranges[i].EndInclusive > greater.Y);
-    //                 var res1 = ranges[s1..];
-    //                 if (res1.Count > 0)
-    //                     res1[0] = res1[0].IntersectWith(GetRange(cond));
-    //                 return res1;
-    //             case Less less:
-    //                 var s2 = Alg.BinarySearchLowerBound(0, ranges.Count, i => ranges[i].Start >= less.Y);
-    //                 var res2 = ranges[..s2];
-    //                 if (res2.Count > 0)
-    //                     res2[^1] = res2[^1].IntersectWith(GetRange(cond));
-    //                 return res2;
-    //             default:
-    //                 throw new ArgumentOutOfRangeException(nameof(cond));
-    //         }
-    //     }
-    //
-    //     IEnumerable<(Instruction prog, List<R> ranges)> GetNexts((Instruction prog, List<R> ranges) prev, Instruction next)
-    //     {
-    //         var before = Before(next.If, prev.prog);
-    //         var (truePart, falsePart) = ApplyTrueFalse(prev.ranges, before);
-    //         if (truePart.Count > 0)
-    //         {
-    //             var combined = Combine(prev.prog, next);
-    //             yield return (combined, truePart);
-    //         }
-    //
-    //         if (falsePart.Count > 0)
-    //             yield return (prev.prog, falsePart);
-    //     }
-    //
-    //     (bool, long) GetKey(Instruction prog) => (prog is Add, prog.X);
-    //
-    //     var programs = new Dictionary<(bool, long), (Instruction prog, List<R> ranges)>();
-    //     (Instruction prog, List<R> ranges) startProg = (new Add(0, new Always()), [Infinite]);
-    //     programs.Add(GetKey(startProg.prog), startProg);
-    //
-    //     for (var i = 0; i < program.Length; i++)
-    //     {
-    //         Console.WriteLine($"{i}: {program[i]} === {programs.Count}");
-    //
-    //         var nextPrograms = new Dictionary<(bool, long), (Instruction prog, List<R> ranges)>();
-    //         foreach (var prev in programs.Values)
-    //         {
-    //             foreach (var (nextProg, nextRanges) in GetNexts(prev, program[i]))
-    //             {
-    //                 var nextKey = GetKey(nextProg);
-    //                 if (!nextPrograms.TryGetValue(nextKey, out var existing))
-    //                     nextPrograms.Add(nextKey, (nextProg, nextRanges));
-    //                 else
-    //                     nextPrograms[nextKey] = (nextProg, [.. R.UnionMergedOrderedByStart(existing.ranges, nextRanges)]);
-    //             }
-    //         }
-    //
-    //         programs = nextPrograms;
-    //     }
-    //
-    //     var result = 0;
-    //     foreach (var (prog, ranges) in programs.Values)
-    //     {
-    //         var inverted = Invert(prog);
-    //         var startPoint = inverted.Eval(2026);
-    //         if (ranges.Any(r => r.Contains(startPoint)))
-    //         {
-    //             Console.WriteLine(startPoint);
-    //             result++;
-    //         }
-    //     }
-    //
-    //     return result;
-    //     //
-    //     // var results = new HashSet<long> { 2026 };
-    //     //
-    //     // for (var i = program.Length - 1; i >= 0; i--)
-    //     // {
-    //     //     Console.WriteLine($"{i}: {program[i]} - {results.Count}");
-    //     //     
-    //     //     var instruction = program[i];
-    //     //     var nextResults = new HashSet<long>();
-    //     //     foreach (var target in results)
-    //     //     {
-    //     //         var source = instruction switch
-    //     //         {
-    //     //             Add add => target - add.X,
-    //     //             Sub sub => sub.X - target,
-    //     //             _ => throw new ArgumentOutOfRangeException()
-    //     //         };
-    //     //         if (instruction.If.IsTrue(source))
-    //     //             nextResults.Add(source);
-    //     //         if (!instruction.If.IsTrue(target))
-    //     //             nextResults.Add(target);
-    //     //     }
-    //     //
-    //     //     results = nextResults;
-    //     // }
-    //     //
-    //     // return results.Count;
-    // }
+    private long[] Backward(int from)
+    {
+        var values = new HashSet<long> { 2026 };
+        foreach (var instruction in program[from..].Reverse())
+            values = values.SelectMany(instruction.Sources).ToHashSet();
+        return [.. values.Order()];
+    }
 }
